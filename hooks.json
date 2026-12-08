@@ -5,7 +5,7 @@
       "hooks": [
         {
           "type": "command",
-          "command": "r=\"${DEVIN_PLUGIN_ROOT:-${PLUGIN_ROOT:-$CLAUDE_PLUGIN_ROOT}}\"; f=\"$r/hooks/run-hook.sh\"; if [ -n \"$r\" ] && [ -f \"$f\" ]; then sh \"$f\" --host devin guard-commit.js; fi"
+          "command": "node \"${DEVIN_PLUGIN_ROOT:-${PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-${CODEX_PLUGIN_ROOT}}}}/hooks/run-hook.mjs\" --host devin guard-commit.js"
         }
       ]
     }

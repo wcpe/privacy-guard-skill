@@ -83,12 +83,12 @@ CLI 等价：`claude plugin marketplace add wcpe/claude-plugins` / `claude plugi
 在 Devin 的插件设置里从 GitHub 安装 `https://github.com/wcpe/privacy-guard-skill/tree/master`（个人或组织范围均可；只填仓库地址可能停在旧提交），或在 Devin CLI 里 `devin plugins install wcpe/privacy-guard-skill`。装好后对新会话生效：
 
 - 技能以 `/privacy-guard:privacy-guard [worktree|staged|history|all] [项目路径]` 调用；Claude 的 `commands/` 斜杠命令在 Devin 下不加载，用技能参数代替。
-- 清单 `.devin-plugin/plugin.json` 内联声明 MCP `privacy_scan`（Devin 下以插件目录为工作目录启动，因此调用时请传 `path`）；根目录 `hooks.json` 是 Devin 提交门，匹配 `exec` 工具里的 `git commit`，按 `DEVIN_PLUGIN_ROOT` 定位插件、自己查找 node 与 python。
-- Devin 会按 Claude 兼容顺带读 `hooks/hooks.json`，启动器 `hooks/run-hook.sh` 在 Devin 下自动跳过它，提交门不会跑两遍。
+- 清单 `.devin-plugin/plugin.json` 内联声明 MCP `privacy_scan`（Devin 下以插件目录为工作目录启动，因此调用时请传 `path`）与根目录 `hooks.json` 提交门；hook 匹配 `exec` 工具里的 `git commit`，按 `DEVIN_PLUGIN_ROOT` 定位插件、自己查找 node 与 python。
+- Devin 会按 Claude 兼容顺带读 `hooks/hooks.json`，启动器 `hooks/run-hook.mjs` 在 Devin 下自动跳过它，提交门不会跑两遍。
 
 ### OpenAI Codex
 
-`.codex-plugin/plugin.json` 声明了技能、MCP（`.codex-mcp.json`，以插件根为工作目录）和提交门 hook（复用 `hooks/hooks.json`，匹配 `Bash`；拦截时同时输出 `permissionDecision: deny`）。Codex 插件形式尚未在真实 Codex 中验证；只要技能的话，按目录安装最稳：
+`.codex-plugin/plugin.json` 声明了技能、MCP（`.codex-mcp.json`，以插件根为工作目录）和提交门 hook（`hooks/codex.json`，匹配 `exec_command`；拦截时同时输出 `permissionDecision: deny`）。Codex 插件形式尚未在真实 Codex 中验证；只要技能的话，按目录安装最稳：
 
 ```
 git clone https://github.com/wcpe/privacy-guard-skill
@@ -119,7 +119,7 @@ agy plugin list
 >         "hooks": [
 >           {
 >             "type": "command",
->             "command": "sh \"$HOME/.gemini/config/plugins/privacy-guard/hooks/run-hook.sh\" --host antigravity guard-commit.js",
+>             "command": "node \"$HOME/.gemini/config/plugins/privacy-guard/hooks/run-hook.mjs\" --host antigravity guard-commit.js",
 >             "timeout": 30
 >           }
 >         ]
@@ -156,9 +156,10 @@ cp -r privacy-guard-skill/skills/* ~/.config/opencode/skills/   # 全局
 
 ```
 privacy-guard-skill/                 ← 仓库根 = 插件本体（分发经 wcpe 组织市场 wcpe/claude-plugins）
+├── plugin.json                      portable 清单（agent-plugins schema）
 ├── .antigravity-plugin/plugin.json  Antigravity 插件清单（技能 + mcp_config.json）
 ├── .claude-plugin/plugin.json       Claude Code 插件清单
-├── .codex-plugin/plugin.json        Codex 插件清单（技能 + .codex-mcp.json + hooks/hooks.json）
+├── .codex-plugin/plugin.json        Codex 插件清单（技能 + .codex-mcp.json + hooks/codex.json）
 ├── .codex-mcp.json                  Codex 的 MCP 注册
 ├── .pre-commit-hooks.yaml           pre-commit 框架 hook 定义
 ├── .privacy-guard.json              本仓库自身的扫描配置（规则文档 / 测试夹具豁免）
@@ -168,10 +169,12 @@ privacy-guard-skill/                 ← 仓库根 = 插件本体（分发经 wc
 ├── hooks.json                       Devin 提交门 hook（匹配 exec）
 ├── hooks/                           提交门护栏（Node 胶水 → scan.py）
 │   ├── hooks.json                   Claude Code 提交门 hook（匹配 Bash）
-│   ├── run-hook.sh                  跨宿主启动器：自找 node，Devin 下跳过 Claude 配置
+│   ├── codex.json                   Codex 提交门 hook（匹配 exec_command）
+│   ├── run-hook.mjs                 跨宿主启动器：自找 node，Devin 下跳过 Claude 配置
+│   ├── run-hook.sh                  旧版 shell 启动器（保留兼容）
 │   ├── find-python.cjs              hook 与 MCP 共用的 python 查找
 │   └── guard-commit.js
-├── tests/                           hook / MCP 行为测试（node --test tests/）
+├── tests/                           hook / MCP 行为测试（node --test）
 ├── commands/                        斜杠命令 /privacy-scan* 与 /privacy-install-hook
 ├── mcp/privacy-mcp.mjs              MCP：privacy_scan(path, mode)
 └── skills/

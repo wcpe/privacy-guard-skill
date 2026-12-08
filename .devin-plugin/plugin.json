@@ -7,6 +7,7 @@
   },
   "homepage": "https://github.com/wcpe/privacy-guard-skill",
   "repository": "https://github.com/wcpe/privacy-guard-skill",
+  "license": "MIT",
   "keywords": [
     "privacy",
     "secret-scanning",
@@ -21,5 +22,6 @@
       ],
       "cwd": "."
     }
-  }
+  },
+  "hooks": "./hooks.json"
 }

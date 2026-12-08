@@ -3,10 +3,25 @@
   "allow": [
     {
       "path": "skills/privacy-guard/references/patterns.md",
+      "rule": [
+        "bank-card",
+        "db-uri-password",
+        "gcp-service-account",
+        "internal-hostname",
+        "local-user-path",
+        "sensitive-comment",
+        "smb-share-path"
+      ],
       "reason": "规则清单文档，示例片段即检测对象本身"
     },
     {
       "path": "skills/privacy-guard/scripts/scan.py",
+      "rule": [
+        "cn-mobile",
+        "local-user-path",
+        "sensitive-comment",
+        "smb-share-path"
+      ],
       "reason": "检测引擎源码里的规则正则与示例注释"
     },
     {
@@ -24,6 +39,12 @@
     },
     {
       "path": "tests/**",
+      "rule": [
+        "cn-mobile",
+        "email",
+        "internal-hostname",
+        "private-ipv4"
+      ],
       "reason": "测试用例里拼接构造的假凭证与示例地址"
     }
   ]

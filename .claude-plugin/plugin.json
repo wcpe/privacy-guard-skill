@@ -6,5 +6,7 @@
     "name": "wcpe"
   },
   "homepage": "https://github.com/wcpe/privacy-guard-skill",
-  "repository": "https://github.com/wcpe/privacy-guard-skill"
+  "repository": "https://github.com/wcpe/privacy-guard-skill",
+  "license": "MIT",
+  "hooks": "./hooks/hooks.json"
 }

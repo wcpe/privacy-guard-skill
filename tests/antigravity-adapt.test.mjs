@@ -20,7 +20,7 @@ function stagedRepo(content) {
 }
 
 function runHook(input, { host = 'antigravity', env = {} } = {}) {
-  return spawnSync('sh', [path.join(repoRoot, 'hooks', 'run-hook.sh'), '--host', host, 'guard-commit.js'], {
+  return spawnSync(process.execPath, [path.join(repoRoot, 'hooks', 'run-hook.mjs'), '--host', host, 'guard-commit.js'], {
     cwd: repoRoot,
     input: JSON.stringify(input),
     encoding: 'utf8',

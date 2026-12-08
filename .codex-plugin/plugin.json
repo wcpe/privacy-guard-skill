@@ -7,7 +7,8 @@
   },
   "homepage": "https://github.com/wcpe/privacy-guard-skill",
   "repository": "https://github.com/wcpe/privacy-guard-skill",
+  "license": "MIT",
   "skills": "./skills/",
   "mcpServers": "./.codex-mcp.json",
-  "hooks": "./hooks/hooks.json"
+  "hooks": "./hooks/codex.json"
 }

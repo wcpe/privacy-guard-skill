@@ -2,12 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync, existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCAN = path.join(repoRoot, 'skills', 'privacy-guard', 'scripts', 'scan.py');
+const { findPython } = createRequire(import.meta.url)('../hooks/find-python.cjs');
+const PYTHON = findPython() || 'python3';
 // 拼接出的假凭证，避免测试源码本身被扫描器命中
 const AWS = 'AKIA' + 'Q3EXAMPLE7ZK4NB2';
 const GLPAT = 'glp' + 'at-' + 'Zx8Kq2Lm9Np4Rs7Tv1Wy';
@@ -23,7 +26,7 @@ function repo(files) {
   }
   return { dir, git };
 }
-const scan = (dir, ...a) => spawnSync('python3', [SCAN, '--path', dir, ...a], { encoding: 'utf8' });
+const scan = (dir, ...a) => spawnSync(PYTHON, [SCAN, '--path', dir, ...a], { encoding: 'utf8' });
 const json = (dir, ...a) => { const r = scan(dir, '--format', 'json', ...a); return { r, d: JSON.parse(r.stdout) }; };
 
 test('新增凭证规则命中且打码', () => {
@@ -244,13 +247,13 @@ test('install_hook.py：装进 core.hooksPath，已有他人钩子时不覆盖',
     git('config', 'core.hooksPath', '.husky');
     mkdirSync(path.join(dir, '.husky'));
     writeFileSync(path.join(dir, '.husky', 'pre-commit'), '#!/bin/sh\necho other\n');
-    const r = spawnSync('python3', [path.join(repoRoot, 'skills', 'privacy-guard', 'scripts', 'install_hook.py'), '--path', dir], { encoding: 'utf8' });
+    const r = spawnSync(PYTHON, [path.join(repoRoot, 'skills', 'privacy-guard', 'scripts', 'install_hook.py'), '--path', dir], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     assert.ok(existsSync(path.join(dir, '.husky', 'pre-commit.privacy-guard')));
     assert.ok(existsSync(path.join(dir, '.husky', 'privacy_scan.py')));
     assert.match(readFileSync(path.join(dir, '.husky', 'pre-commit'), 'utf8'), /echo other/);
     git('config', '--unset', 'core.hooksPath');
-    spawnSync('python3', [path.join(repoRoot, 'skills', 'privacy-guard', 'scripts', 'install_hook.py'), '--path', dir]);
+    spawnSync(PYTHON, [path.join(repoRoot, 'skills', 'privacy-guard', 'scripts', 'install_hook.py'), '--path', dir]);
     git('add', 'a.txt');
     const c = spawnSync('git', ['commit', '-qm', 'x'], { cwd: dir, encoding: 'utf8' });
     assert.notEqual(c.status, 0, '装好的钩子要拦下 critical 提交');

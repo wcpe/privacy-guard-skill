@@ -21,7 +21,7 @@ function stagedRepo(content) {
 }
 
 function runHook(input, { host = 'devin', env = {} } = {}) {
-  return spawnSync('sh', [path.join(repoRoot, 'hooks', 'run-hook.sh'), '--host', host, 'guard-commit.js'], {
+  return spawnSync(process.execPath, [path.join(repoRoot, 'hooks', 'run-hook.mjs'), '--host', host, 'guard-commit.js'], {
     cwd: tmpdir(), input: JSON.stringify(input), encoding: 'utf8',
     env: { PATH: process.env.PATH, HOME: process.env.HOME, ...env },
   });
@@ -65,6 +65,29 @@ test('干净暂存放行；Devin 下 Claude 配置被跳过、纯 Claude 环境�
     rmSync(clean, { recursive: true, force: true });
     rmSync(dirty, { recursive: true, force: true });
   }
+});
+
+test('major 仅警告不阻断；异常输入与找不到 hook 时 fail-open', () => {
+  const dir = stagedRepo('host = db.corp\n');
+  try {
+    const r = runHook({ tool_name: 'exec', tool_input: { command: 'git commit -m x', workdir: dir } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), '');
+    assert.match(r.stderr, /major/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  const env = { PATH: process.env.PATH, HOME: process.env.HOME };
+  const malformed = spawnSync(process.execPath, [path.join(repoRoot, 'hooks', 'run-hook.mjs'), '--host', 'devin', 'guard-commit.js'], {
+    cwd: tmpdir(), input: '{not-json', encoding: 'utf8', env,
+  });
+  assert.equal(malformed.status, 0);
+
+  const missing = spawnSync(process.execPath, [path.join(repoRoot, 'hooks', 'run-hook.mjs'), '--host', 'claude', 'missing-hook.js'], {
+    cwd: tmpdir(), input: '{}', encoding: 'utf8', env,
+  });
+  assert.equal(missing.status, 0);
 });
 
 test('MCP 在插件目录启动且未传 path 时提示传 path，而不是误扫插件自身', () => {
