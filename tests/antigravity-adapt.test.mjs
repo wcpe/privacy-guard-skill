@@ -41,7 +41,7 @@ test('Antigravity 插件清单与 MCP 配置合法且版本与其余三端一致
   assert.deepEqual(mcp.mcpServers['privacy-guard'].args, ['${PLUGIN_ROOT}/mcp/privacy-mcp.mjs']);
 });
 
-test('Antigravity PreToolUse 提交门：命中 critical 返回 exit 0 + decision:deny 且长报告不截断，干净暂存返回 decision:allow', () => {
+test('Antigravity PreToolUse 提交门：命中 critical 返回 exit 0 + decision:deny 且 JSON 聚合完整，干净暂存返回 decision:allow', () => {
   const manyLines = Array.from({ length: 800 }, (_, i) => `aws_access_key_${i} = ${FAKE_KEY}`).join('\n') + '\n';
   const dirty = stagedRepo(manyLines);
   const clean = stagedRepo('hello\n');
@@ -53,7 +53,10 @@ test('Antigravity PreToolUse 提交门：命中 critical 返回 exit 0 + decisio
     assert.equal(blocked.status, 0, 'Antigravity 阻断必须退出码 0');
     const out = JSON.parse(blocked.stdout);
     assert.equal(out.decision, 'deny');
-    assert.ok(out.reason.length > 65536, '长报告须完整输出而不被管道缓冲截断');
+    assert.ok(out.reason.length > 100, '聚合报告应包含数量与位置');
+    assert.match(out.reason, /critical 共 \d+ 项/, '报告应聚合 critical 数量');
+    assert.match(out.reason, /另有 \d+ 项未列出/, '超过前几条时应明确剩余数量');
+    assert.ok(out.reason.length < 65536, '报告应保持在缓冲上限内');
     assert.doesNotMatch(out.reason, new RegExp(FAKE_KEY), '报告必须打码');
 
     const allowed = runHook({

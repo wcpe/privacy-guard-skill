@@ -1,0 +1,34 @@
+# privacy-guard CI 扫描（GitLab CI）。把内容合并进项目根 `.gitlab-ci.yml`。
+# MR：只扫目标分支以来的新增内容；主线：扫工作区。SARIF 作为 artifact 保留，critical 判失败。
+stages:
+  - test
+
+privacy-scan:
+  stage: test
+  image: python:3.12-slim
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  variables:
+    GIT_DEPTH: "100"
+  artifacts:
+    when: always
+    expire_in: 1 week
+    reports:
+      sast: privacy.sarif
+  script:
+    - apt-get update -qq && apt-get install -y -qq git ripgrep >/dev/null
+    - git clone --depth 1 https://github.com/wcpe/privacy-guard-skill.git /tmp/privacy-guard-skill
+    - git fetch --unshallow --quiet origin 2>/dev/null || true
+    - |
+      SCAN="/tmp/privacy-guard-skill/skills/privacy-guard/scripts/scan.py"
+      if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ] && [ -n "$CI_MERGE_REQUEST_DIFF_BASE_SHA" ]; then
+        python "$SCAN" --since "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --path . --format md --fail-on critical
+        SCAN_STATUS=$?
+        python "$SCAN" --since "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --path . --format sarif --fail-on never --out privacy
+      else
+        python "$SCAN" --mode worktree --path . --format md --fail-on critical
+        SCAN_STATUS=$?
+        python "$SCAN" --mode worktree --path . --format sarif --fail-on never --out privacy
+      fi
+      exit "$SCAN_STATUS"

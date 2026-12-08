@@ -12,10 +12,17 @@ const exists = (...p) => existsSync(path.join(repoRoot, ...p));
 function hookCommand(file) {
   const json = readJson(file);
   const groups = json.hooks ? json.hooks.PreToolUse : json.PreToolUse;
-  assert.ok(Array.isArray(groups) && groups.length === 1, `${file} 应只有一个 PreToolUse 组`);
+  assert.ok(Array.isArray(groups) && groups.length >= 1, `${file} 应有 PreToolUse 组`);
   assert.ok(Array.isArray(groups[0].hooks) && groups[0].hooks.length === 1, `${file} 应只有一个 hook`);
   assert.equal(groups[0].hooks[0].type, 'command');
   return { matcher: groups[0].matcher, command: groups[0].hooks[0].command };
+}
+
+function hookEvent(file, event, index = 0) {
+  const json = readJson(file);
+  const groups = json.hooks ? json.hooks[event] : json[event];
+  assert.ok(Array.isArray(groups) && groups.length > index, `${file} 缺少 ${event}`);
+  return groups[index];
 }
 
 function mcpPath(config) {
@@ -89,6 +96,24 @@ test('三端 hook 的 matcher 与宿主工具名匹配，命令统一走 run-hoo
   }
   assert.ok(exists('hooks', 'run-hook.mjs'));
   assert.ok(exists('hooks', 'guard-commit.js'));
+});
+
+test('Codex 提交门使用 PLUGIN_ROOT 并补 Windows 命令；三端都有写入后密钥提示', () => {
+  const codexPre = hookEvent(path.join('hooks', 'codex.json'), 'PreToolUse');
+  assert.match(codexPre.hooks[0].command, /\$\{PLUGIN_ROOT\}/);
+  assert.doesNotMatch(codexPre.hooks[0].command, /CLAUDE_PLUGIN_ROOT/);
+  assert.match(codexPre.hooks[0].commandWindows || '', /%PLUGIN_ROOT%\/hooks\/run-hook\.mjs/);
+
+  const writeMatcher = /apply_patch\|Edit\|Write\|MultiEdit\|edit\|write\|str_replace_editor\|replace/;
+  const claudePost = hookEvent(path.join('hooks', 'hooks.json'), 'PostToolUse');
+  const codexPost = hookEvent(path.join('hooks', 'codex.json'), 'PostToolUse');
+  const devinPost = hookEvent('hooks.json', 'PostToolUse');
+  for (const [label, post] of [['claude', claudePost], ['codex', codexPost], ['devin', devinPost]]) {
+    assert.match(post.matcher, writeMatcher, `${label}: PostToolUse matcher`);
+    assert.match(post.hooks[0].command, /guard-write-secrets\.js/, `${label}: write guard target`);
+    assert.match(post.hooks[0].command, /run-hook\.mjs/, `${label}: write guard launcher`);
+  }
+  assert.ok(exists('hooks', 'guard-write-secrets.js'));
 });
 
 test('四份 MCP 配置都指向同一个 privacy-mcp.mjs', () => {

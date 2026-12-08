@@ -7,6 +7,28 @@ const { spawnSync } = require('child_process')
 const path = require('path')
 const { findPython } = require('./find-python.cjs')
 
+function summarizeJsonReport (data, cwd, severity) {
+  const findings = Array.isArray(data && data.findings) ? data.findings : []
+  const matching = findings.filter(function (item) { return item.severity === severity }).slice(0, 5)
+  const lines = []
+  for (const item of matching) {
+    const loc = String(item.path || '?') + ':' + String(item.line || '?')
+    const detail = String(item.match || item.rule || '').trim()
+    lines.push('  - ' + loc + ' [' + String(item.rule || '?') + '] ' + detail)
+  }
+  const total = ((data && data.counts) || {})[severity] || matching.length
+  if (total > matching.length) lines.push('  - …另有 ' + (total - matching.length) + ' 项未列出')
+  if (!lines.length) lines.push('  - 未能解析明细，请在终端运行 scan.py --mode staged 查看')
+  const suppressed = (data && data.suppressed) || {}
+  return '仓库 ' + cwd + '：' + severity + ' 共 ' + total + ' 项；片段已脱敏。' +
+    '\n' + lines.join('\n') +
+    '\n  已豁免：行内 ' + (suppressed.inline || 0) + ' · 配置 ' + (suppressed.config || 0) + ' · 基线 ' + (suppressed.baseline || 0)
+}
+
+function parseScanJson (stdout) {
+  try { return JSON.parse(stdout || '{}') } catch (e) { return null }
+}
+
 let raw = ''
 process.on('uncaughtException', function () { process.exit(0) })
 process.on('unhandledRejection', function () { process.exit(0) })
@@ -58,17 +80,23 @@ process.stdin.on('end', function () {
     const scan = path.join(__dirname, '..', 'skills', 'privacy-guard', 'scripts', 'scan.py')
     const critical = []
     const major = []
+    const configErrors = []
     repos.forEach(function (cwd) {
-      const r = spawnSync(py, [scan, '--mode', 'staged', '--path', cwd, '--format', 'md'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+      const r = spawnSync(py, [scan, '--mode', 'staged', '--path', cwd, '--format', 'json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
       // 报告大到撑爆缓冲区时子进程已被杀、拿不到退出码：不能当作「引擎跑不起来」放行，按拦截处理
       if (r.error && r.error.code === 'ENOBUFS') {
         critical.push((repos.length > 1 ? '仓库 ' + cwd + '：\n' : '') + '扫描报告过大（超出 64MB 输出缓冲），无法确认暂存区是否安全；请先在终端运行 scan.py --mode staged 查看。')
         return
       }
       if (r.error || typeof r.status !== 'number') return // 引擎跑不起来不阻断
-      const report = (repos.length > 1 ? '仓库 ' + cwd + '：\n' : '') + (r.stdout || '').trim()
-      if (r.status === 2) critical.push(report)
-      else if (r.status === 1) major.push(report)
+      const data = parseScanJson(r.stdout)
+      if (r.status === 2) {
+        critical.push(data ? summarizeJsonReport(data, cwd, 'critical') : '仓库 ' + cwd + '：JSON 报告解析失败，请运行 scan.py --mode staged 查看')
+      } else if (r.status === 1) {
+        major.push(data ? summarizeJsonReport(data, cwd, 'major') : '仓库 ' + cwd + '：JSON 报告解析失败，请运行 scan.py --mode staged 查看')
+      } else if (r.status === 3) {
+        configErrors.push('仓库 ' + cwd + '：' + ((r.stderr || '').trim() || '.privacy-guard.json 或扫描参数配置错误'))
+      }
     })
 
     if (critical.length) {
@@ -90,6 +118,9 @@ process.stdin.on('end', function () {
     }
     if (major.length) {
       console.error('[privacy-guard] ⚠ 暂存区有疑似敏感数据(major)，未拦截，请核实：\n\n' + major.join('\n\n'))
+    }
+    if (configErrors.length) {
+      console.error('[privacy-guard] ⚠ 隐私扫描配置或参数错误，未阻断本次提交：\n\n' + configErrors.join('\n\n'))
     }
     allow()
   } catch (e) {

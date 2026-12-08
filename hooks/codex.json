@@ -6,7 +6,21 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.mjs\" --host codex guard-commit.js"
+            "command": "node \"${PLUGIN_ROOT}/hooks/run-hook.mjs\" --host codex guard-commit.js",
+            "commandWindows": "node \"%PLUGIN_ROOT%/hooks/run-hook.mjs\" --host codex guard-commit.js"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(apply_patch|Edit|Write|MultiEdit|edit|write|str_replace_editor|replace)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/run-hook.mjs\" --host codex guard-write-secrets.js",
+            "commandWindows": "node \"%PLUGIN_ROOT%/hooks/run-hook.mjs\" --host codex guard-write-secrets.js",
+            "statusMessage": "检查本轮写入敏感数据"
           }
         ]
       }

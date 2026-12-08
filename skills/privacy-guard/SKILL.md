@@ -47,7 +47,7 @@ argument-hint: "[worktree|staged|history|range <ref>|all] [项目路径]"
 | 以前提交过后来删了 | `--mode history` |
 | 这个 PR / 这个版本有没有带进新泄露 | `--since <base 分支或上个 tag>`（range 模式，只看新增） |
 | 装提交前拦截 | `scripts/install_hook.py`（第 5 步） |
-| 接 CI / GitHub Code Scanning | `--format sarif` + `assets/ci/github-actions.yml`（第 6 步） |
+| 接 CI / Code Scanning | `--format sarif` + `assets/ci/github-actions.yml` / `assets/ci/gitlab-ci.yml`（第 6 步） |
 | 老项目一扫一大片、只想管新增 | `--write-baseline`（见「项目配置与基线」） |
 
 ### 1. 圈定范围（mode 五选一）
@@ -91,6 +91,8 @@ python <脚本路径> --mode all --path . --out .tmp/privacy-scan
 
 用户**明确要**「提交前自动拦截」时，才装钩子。用安装脚本（自动识别 `core.hooksPath` / husky、worktree 与子模块；已有别人的 pre-commit 时不覆盖，改写 `pre-commit.privacy-guard` 并告诉你怎么串联）：
 
+插件安装下还会自动带两层会话内护栏：**写入后**对本轮新增内容做高置信 critical 密钥提示（只报警、不阻断），**提交时**对暂存新增内容跑 `--mode staged`，命中 critical 才阻断。
+
 ```bash
 python <技能目录>/scripts/install_hook.py --path .
 ```
@@ -101,7 +103,7 @@ python <技能目录>/scripts/install_hook.py --path .
 
 ### 6.（可选）接入 CI
 
-把 `assets/ci/github-actions.yml` 拷到 `.github/workflows/privacy-scan.yml`：PR 上扫 `base..head` 新增，推主线扫工作区，SARIF 上传 Code Scanning，critical 判失败。其他 CI 照抄其中两条 `scan.py` 命令即可。
+把 `assets/ci/github-actions.yml` 拷到 `.github/workflows/privacy-scan.yml`：PR 上扫 `base..head` 新增，推主线扫工作区，SARIF 上传 Code Scanning，critical 判失败。GitLab CI 可参考 `assets/ci/gitlab-ci.yml`；其他 CI 照抄其中两条 `scan.py` 命令即可。
 
 ## 项目配置与基线
 

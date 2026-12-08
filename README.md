@@ -50,13 +50,13 @@ repos:
       - id: privacy-guard
 ```
 
-GitHub Actions：把 `skills/privacy-guard/assets/ci/github-actions.yml` 拷到 `.github/workflows/privacy-scan.yml`。
+GitHub Actions：把 `skills/privacy-guard/assets/ci/github-actions.yml` 拷到 `.github/workflows/privacy-scan.yml`。GitLab CI：把 `skills/privacy-guard/assets/ci/gitlab-ci.yml` 的内容合并进项目根 `.gitlab-ci.yml`。
 
 ## 插件增强（Claude Code / Devin / Codex）
 
 除技能外，给 **Claude Code** 捆绑三类组件（仅 CC 生效；引擎仍是同一个 `scan.py`，Codex/opencode 照常用技能）：
 
-- **提交门护栏 hook** `hooks/`：在 Claude 会话里 `git commit` 时，自动对**暂存内容**跑 `scan.py --mode staged`——命中 🔴critical 即**阻断提交**并列打码位置；🟡major 警告不挡。比手动装 git 钩子省事（任意项目即时生效；缺 python 时优雅降级、不挡正常提交）。
+- **提交门护栏 hook** `hooks/`：在 `git commit` 时，自动对**暂存新增内容**跑 `scan.py --mode staged`——命中 🔴critical 即**阻断提交**并列出打码位置；🟡major 警告不挡。`PostToolUse` 还会在写文件后即时扫描本轮新增内容，发现高置信 critical 密钥时回流脱敏提示，但只报警、不阻断。比手动装 git 钩子省事（任意项目即时生效；缺 python 时优雅降级、不挡正常提交）。
 - **斜杠命令** `commands/`（仅 Claude Code）：`/privacy-scan`（工作区+历史）、`/privacy-scan-staged`、`/privacy-scan-history`、`/privacy-scan-range <ref>`、`/privacy-install-hook`。
 - **MCP 工具** `mcp/`：`privacy_scan(path, mode, since, fail_on, no_baseline)`——复用 `scan.py` 返回结构化（已打码）findings 与是否通过门槛。
 
@@ -88,7 +88,7 @@ CLI 等价：`claude plugin marketplace add wcpe/claude-plugins` / `claude plugi
 
 ### OpenAI Codex
 
-`.codex-plugin/plugin.json` 声明了技能、MCP（`.codex-mcp.json`，以插件根为工作目录）和提交门 hook（`hooks/codex.json`，匹配 `exec_command`；拦截时同时输出 `permissionDecision: deny`）。Codex 插件形式尚未在真实 Codex 中验证；只要技能的话，按目录安装最稳：
+`.codex-plugin/plugin.json` 声明了技能、MCP（`.codex-mcp.json`，以插件根为工作目录）和 hooks（`hooks/codex.json`：`exec_command` 提交门 + `PostToolUse` 写入后密钥提示；拦截时同时输出 `permissionDecision: deny`）。Codex 插件形式尚未在真实 Codex 中验证；只要技能的话，按目录安装最稳：
 
 ```
 git clone https://github.com/wcpe/privacy-guard-skill
@@ -173,7 +173,8 @@ privacy-guard-skill/                 ← 仓库根 = 插件本体（分发经 wc
 │   ├── run-hook.mjs                 跨宿主启动器：自找 node，Devin 下跳过 Claude 配置
 │   ├── run-hook.sh                  旧版 shell 启动器（保留兼容）
 │   ├── find-python.cjs              hook 与 MCP 共用的 python 查找
-│   └── guard-commit.js
+│   ├── guard-commit.js                提交门：critical 阻断 / major 警告 / 配置错误显式提示
+│   └── guard-write-secrets.js         写入后即时 critical 密钥提示（只报警不阻断）
 ├── tests/                           hook / MCP 行为测试（node --test）
 ├── commands/                        斜杠命令 /privacy-scan* 与 /privacy-install-hook
 ├── mcp/privacy-mcp.mjs              MCP：privacy_scan(path, mode)
