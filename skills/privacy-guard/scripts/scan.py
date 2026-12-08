@@ -25,6 +25,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from collections import OrderedDict
 
 # ── 扫描时跳过的噪声目录（构建产物/依赖/虚拟环境，几乎不含手写敏感数据，且拖慢扫描）──
@@ -324,6 +325,17 @@ CONTENT_RULES = [
           r"(?:明文|密码盐|盐值|身份证号|手机号明文|银行卡号|plaintext)"),
 ]
 
+
+def _compile_content_prefilter():
+    """编译所有内容规则的 union 预筛；只用于跳过明显无命中的 blob，判定仍走 classify_line。"""
+    try:
+        return re.compile("|".join("(?:%s)" % rule["prefilter"] for rule in CONTENT_RULES))
+    except re.error:
+        return None
+
+
+CONTENT_PREFILTER_RE = _compile_content_prefilter()
+
 # 文件名规则：按「文件名」拦截，与内容无关。
 FILENAME_RULES = [
     ("dotenv-file", CAT5, SEV_CRIT,
@@ -471,8 +483,55 @@ def _git(root, args):
     return subprocess.run(["git", "-C", root] + args, capture_output=True)
 
 
+def _iter_git_blobs(root, shas):
+    """用单个 `git cat-file --batch` 流式读取 blob，避免每个 blob 启一次 git。"""
+    if not shas:
+        return
+    proc = subprocess.Popen(
+        ["git", "-C", root, "cat-file", "--batch"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+
+    def write_shas():
+        try:
+            for sha in shas:
+                proc.stdin.write((sha + "\n").encode("ascii"))
+            proc.stdin.close()
+        except (BrokenPipeError, OSError):
+            pass
+
+    writer = threading.Thread(target=write_shas, daemon=True)
+    writer.start()
+    try:
+        for sha in shas:
+            header = proc.stdout.readline()
+            if not header:
+                break
+            parts = header.decode("ascii", "replace").strip().split(" ", 2)
+            if len(parts) < 3 or parts[1] not in ("blob", "tree", "commit", "tag"):
+                continue
+            try:
+                size = int(parts[2])
+            except ValueError:
+                break
+            raw = proc.stdout.read(size)
+            if len(raw) != size:
+                break
+            proc.stdout.read(1)  # batch 协议每个对象后的换行
+            if parts[1] == "blob":
+                yield sha, raw
+    finally:
+        writer.join(timeout=1)
+        if proc.poll() is None:
+            proc.kill()
+        try:
+            proc.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            pass
+
+
 def scan_history(root):
-    """扫全量 git 历史：按 blob 去重，每份唯一内容只扫一次；命中后定位引入提交。"""
+    """扫全量 git 历史：batch 读取 blob、去重，先做 union 预筛再逐行精扫；命中后定位引入提交。"""
     if _git(root, ["rev-parse", "--git-dir"]).returncode != 0:
         return [], False
     res = _git(root, ["rev-list", "--all", "--objects"])
@@ -484,16 +543,18 @@ def scan_history(root):
         if len(parts) == 2 and parts[1].strip():
             blobs.setdefault(parts[0], parts[1].strip())
     findings = []
-    for sha, path in blobs.items():
+    paths = dict(blobs)
+    for sha, raw in _iter_git_blobs(root, list(blobs.keys())):
+        path = paths.get(sha, "")
+        if not path:
+            continue
         rel = path.replace("\\", "/")
         findings += check_filename("[history] " + rel)
-        cat = _git(root, ["cat-file", "blob", sha])
-        if cat.returncode != 0:
-            continue
-        raw = cat.stdout
         if len(raw) > MAX_FILE_BYTES or is_binary(raw[:8192]):
             continue
         text = raw.decode("utf-8", "replace")
+        if CONTENT_PREFILTER_RE is not None and not CONTENT_PREFILTER_RE.search(text):
+            continue
         hits = []
         sup_from = len(SUPPRESSED_ITEMS)
         for i, line in enumerate(text.splitlines(), 1):
