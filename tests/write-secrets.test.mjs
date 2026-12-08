@@ -49,6 +49,25 @@ test('apply_patch 只扫新增行，删除 token 不误报', () => {
   assert.equal(result.stderr.trim(), '');
 });
 
+test('apply_patch 多文件命中时报告原始路径，不暴露临时文件名', () => {
+  const patch = [
+    '*** Begin Patch',
+    '*** Add File: src/config.js',
+    `+const token = "${fakeToken}"`,
+    '*** Add File: src/plain.js',
+    '+console.log("ok")',
+    '*** End Patch',
+  ].join('\n');
+  const result = runGuard({
+    tool_name: 'apply_patch',
+    tool_input: { patch },
+    cwd: repoRoot,
+  });
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /src\/config\.js:1/);
+  assert.doesNotMatch(result.stderr, /0-config\.js/);
+});
+
 test('普通写入与 malformed 输入静默放行', () => {
   const normal = runGuard({
     tool_name: 'Write',

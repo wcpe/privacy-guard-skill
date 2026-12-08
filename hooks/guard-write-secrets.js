@@ -105,6 +105,14 @@ function writeAddedFiles (root, cwd, ti, text) {
   return written
 }
 
+function restoreOriginalPath (hit, written) {
+  const tempName = path.basename(String(hit.path || ''))
+  const match = written.find(function (item) {
+    return path.basename(item.file) === tempName
+  })
+  return match ? Object.assign({}, hit, { path: match.original }) : hit
+}
+
 function scanPayload (payload) {
   const ti = toolInputOf(payload)
   const text = collectText(ti)
@@ -112,8 +120,8 @@ function scanPayload (payload) {
   const cwd = payload.cwd || ti.cwd || ti.workdir || process.cwd()
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'privacy-write-scan-'))
   try {
-    writeAddedFiles(tempDir, cwd, ti, text)
-    if (!fs.readdirSync(tempDir).length) return null
+    const written = writeAddedFiles(tempDir, cwd, ti, text)
+    if (!written.length) return null
     const scan = path.join(__dirname, '..', 'skills', 'privacy-guard', 'scripts', 'scan.py')
     const py = findPython()
     if (!py || !fs.existsSync(scan)) return null
@@ -125,7 +133,7 @@ function scanPayload (payload) {
     try { data = JSON.parse(r.stdout || '{}') } catch (e) { return null }
     const critical = (data.findings || []).filter(function (item) { return item.severity === 'critical' })
     if (!critical.length) return null
-    return critical.slice(0, 5)
+    return critical.slice(0, 5).map(function (hit) { return restoreOriginalPath(hit, written) })
   } finally {
     try { fs.rmSync(tempDir, { recursive: true, force: true }) } catch (e) {}
   }
