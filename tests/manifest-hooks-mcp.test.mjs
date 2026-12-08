@@ -44,7 +44,7 @@ test('根 plugin.json 使用 agent-plugins schema，且元数据与 Codex 清单
     '$schema', 'author', 'description', 'homepage', 'license', 'name', 'repository', 'version',
   ].sort());
   assert.equal(root.name, 'privacy-guard');
-  assert.equal(root.version, '0.4.1');
+  assert.equal(root.version, '0.5.0');
   for (const key of ['name', 'version', 'description', 'author', 'homepage', 'repository', 'license']) {
     assert.deepEqual(root[key], codex[key], `根清单的 ${key} 应与 Codex 清单一致`);
   }
