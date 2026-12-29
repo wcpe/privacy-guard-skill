@@ -91,7 +91,7 @@ python <脚本路径> --mode all --path . --out .tmp/privacy-scan
 
 用户**明确要**「提交前自动拦截」时，才装钩子。用安装脚本（自动识别 `core.hooksPath` / husky、worktree 与子模块；已有别人的 pre-commit 时不覆盖，改写 `pre-commit.privacy-guard` 并告诉你怎么串联）：
 
-插件安装下还会自动带两层会话内护栏：**写入后**对本轮新增内容做高置信 critical 密钥提示（只报警、不阻断），**提交时**对暂存新增内容跑 `--mode staged`，命中 critical 才阻断。
+默认不注册命令或编辑钩子。仅在显式启用 `hooks/optional/` 中的可选模板后才有以下检查。**写入后**对本轮新增内容做高置信 critical 密钥提示（只报警、不阻断），**提交时**对暂存新增内容跑 `--mode staged`，命中 critical 才阻断。
 
 ```bash
 python <技能目录>/scripts/install_hook.py --path .

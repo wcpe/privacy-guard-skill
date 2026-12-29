@@ -22,7 +22,7 @@
 - **项目配置** `.privacy-guard.json`：按规则 / 路径 / 指纹豁免（必须写理由）、行内 `privacy-guard:allow`、改级别或关规则、加自定义规则、设 `fail_on` 门槛。
 - **基线**：老项目 `--write-baseline` 先记账已有命中，之后只拦新增；基线只存指纹、规则与路径，不存片段。
 - **输出**：Markdown / JSON / SARIF（GitHub Code Scanning），退出码 2=critical、1=达到门槛、0=通过、3=配置错误。
-- **拦截**：Claude / Devin / Codex 会话内提交门 hook；`install_hook.py` 一键装 git 钩子（识别 husky / core.hooksPath）；pre-commit 框架；GitHub Actions 模板。
+- **可选拦截**。可为目标仓库安装原生 Git `pre-commit` 钩子，也可接入 pre-commit 框架或 CI。插件默认不在每次命令或编辑时启动 Node 钩子。
 
 ## 怎么用
 
@@ -31,6 +31,7 @@
 直接跑引擎也行：
 
 ```bash
+python skills/privacy-guard/scripts/scan.py --mode staged --path . --fail-on critical
 python skills/privacy-guard/scripts/scan.py --mode all --path . --out .tmp/privacy-scan
 python skills/privacy-guard/scripts/scan.py --since v1.2.0 --fail-on critical      # 只看上个版本以来新增
 python skills/privacy-guard/scripts/scan.py --mode all --write-baseline .privacy-guard-baseline.json  # 老项目记基线
@@ -38,6 +39,10 @@ python skills/privacy-guard/scripts/scan.py --mode worktree --format sarif --out
 ```
 
 配置格式、基线与豁免规则见 `skills/privacy-guard/SKILL.md`「项目配置与基线」。
+
+### 仅在 Git 提交时检查
+
+如需自动拦截敏感信息，可从插件仓库运行 `python skills/privacy-guard/scripts/install_hook.py --path <目标仓库>`。安装器只修改指定仓库的 Git 钩子目录，保留已存在的其他 `pre-commit`。已安装的 Git 钩子独立运行，插件更新不会卸载它们。
 
 ### 接入 pre-commit 框架 / CI
 
@@ -54,9 +59,9 @@ GitHub Actions：把 `skills/privacy-guard/assets/ci/github-actions.yml` 拷到 
 
 ## 插件增强（Claude Code / Devin / Codex）
 
-除技能外，给 **Claude Code** 捆绑三类组件（仅 CC 生效；引擎仍是同一个 `scan.py`，Codex/opencode 照常用技能）：
+默认不注册 `PreToolUse` 和 `PostToolUse`。只安装插件不会自动拦截提交，也不会在写文件后检测密钥。手工扫描、技能和 MCP 保持可用。
 
-- **提交门护栏 hook** `hooks/`：在 `git commit` 时，自动对**暂存新增内容**跑 `scan.py --mode staged`——命中 🔴critical 即**阻断提交**并列出打码位置；🟡major 警告不挡。`PostToolUse` 还会在写文件后即时扫描本轮新增内容，发现高置信 critical 密钥时回流脱敏提示，但只报警、不阻断。比手动装 git 钩子省事（任意项目即时生效；缺 python 时优雅降级、不挡正常提交）。
+- **可选工具钩子**。需要会话内检查时，可在自己的插件副本中按宿主选择 `hooks/optional/` 下的模板。Claude Code 将 `claude.json` 复制到 `hooks/hooks.json`，Codex 或 Devin 在对应的插件清单中将 `hooks` 设为 `./hooks/optional/codex.json` 或 `./hooks/optional/devin.json`。启用后，钩子会在匹配的命令或编辑时启动 Node，提交门对暂存区 critical 命中执行拦截，写入检查只发脱敏提示。
 - **斜杠命令** `commands/`（仅 Claude Code）：`/privacy-scan`（工作区+历史）、`/privacy-scan-staged`、`/privacy-scan-history`、`/privacy-scan-range <ref>`、`/privacy-install-hook`。
 - **MCP 工具** `mcp/`：`privacy_scan(path, mode, since, fail_on, no_baseline)`——复用 `scan.py` 返回结构化（已打码）findings 与是否通过门槛。
 
@@ -83,12 +88,11 @@ CLI 等价：`claude plugin marketplace add wcpe/claude-plugins` / `claude plugi
 在 Devin 的插件设置里从 GitHub 安装 `https://github.com/wcpe/privacy-guard-skill/tree/master`（个人或组织范围均可；只填仓库地址可能停在旧提交），或在 Devin CLI 里 `devin plugins install wcpe/privacy-guard-skill`。装好后对新会话生效：
 
 - 技能以 `/privacy-guard:privacy-guard [worktree|staged|history|all] [项目路径]` 调用；Claude 的 `commands/` 斜杠命令在 Devin 下不加载，用技能参数代替。
-- 清单 `.devin-plugin/plugin.json` 内联声明 MCP `privacy_scan`（Devin 下以插件目录为工作目录启动，因此调用时请传 `path`）与根目录 `hooks.json` 提交门；hook 匹配 `exec` 工具里的 `git commit`，按 `DEVIN_PLUGIN_ROOT` 定位插件、自己查找 node 与 python。
-- Devin 会按 Claude 兼容顺带读 `hooks/hooks.json`，启动器 `hooks/run-hook.mjs` 在 Devin 下自动跳过它，提交门不会跑两遍。
+- 清单 `.devin-plugin/plugin.json` 内联声明 MCP `privacy_scan`。Devin 以插件目录为工作目录启动，请在调用时传入 `path`。
 
 ### OpenAI Codex
 
-`.codex-plugin/plugin.json` 声明了技能、MCP（`.codex-mcp.json`，以插件根为工作目录）和 hooks（`hooks/codex.json`：`exec_command` 提交门 + `PostToolUse` 写入后密钥提示；拦截时同时输出 `permissionDecision: deny`）。Codex 插件形式尚未在真实 Codex 中验证；只要技能的话，按目录安装最稳：
+`.codex-plugin/plugin.json` 声明技能和 MCP（`.codex-mcp.json`，以插件根为工作目录）。如只需技能，可以按目录安装。
 
 ```
 git clone https://github.com/wcpe/privacy-guard-skill
@@ -107,7 +111,7 @@ agy plugin install https://github.com/wcpe/privacy-guard-skill
 agy plugin list
 ```
 
-> **关于提交门 Hook**：根目录 `hooks.json` 保留给 Devin 使用（Devin 顶层事件数组 schema 与 Antigravity 命名组 schema 不兼容）。如需在 Antigravity 会话里启用提交门护栏，将以下片段合并进全局 `~/.gemini/config/hooks.json`（或项目 `.agents/hooks.json`）即可：
+> **可选的 Antigravity 提交门**。如需在会话中启用，可将以下片段合并进全局 `~/.gemini/config/hooks.json` 或项目 `.agents/hooks.json`。
 >
 > ```json
 > {
@@ -159,17 +163,15 @@ privacy-guard-skill/                 ← 仓库根 = 插件本体（分发经 wc
 ├── plugin.json                      portable 清单（agent-plugins schema）
 ├── .antigravity-plugin/plugin.json  Antigravity 插件清单（技能 + mcp_config.json）
 ├── .claude-plugin/plugin.json       Claude Code 插件清单
-├── .codex-plugin/plugin.json        Codex 插件清单（技能 + .codex-mcp.json + hooks/codex.json）
+├── .codex-plugin/plugin.json        Codex 插件清单（技能 + .codex-mcp.json）
 ├── .codex-mcp.json                  Codex 的 MCP 注册
 ├── .pre-commit-hooks.yaml           pre-commit 框架 hook 定义
 ├── .privacy-guard.json              本仓库自身的扫描配置（规则文档 / 测试夹具豁免）
-├── .devin-plugin/plugin.json        Devin 插件清单（内联 MCP；hook 见根目录 hooks.json）
+├── .devin-plugin/plugin.json        Devin 插件清单（内联 MCP）
 ├── .mcp.json                        MCP server 注册（Claude Code）
 ├── mcp_config.json                  MCP server 注册（Antigravity，使用 ${PLUGIN_ROOT}）
-├── hooks.json                       Devin 提交门 hook（匹配 exec）
 ├── hooks/                           提交门护栏（Node 胶水 → scan.py）
-│   ├── hooks.json                   Claude Code 提交门 hook（匹配 Bash）
-│   ├── codex.json                   Codex 提交门 hook（匹配 exec_command）
+│   ├── optional/                    可选工具钩子模板（claude.json、codex.json、devin.json）
 │   ├── run-hook.mjs                 跨宿主启动器：自找 node，Devin 下跳过 Claude 配置
 │   ├── run-hook.sh                  旧版 shell 启动器（保留兼容）
 │   ├── find-python.cjs              hook 与 MCP 共用的 python 查找

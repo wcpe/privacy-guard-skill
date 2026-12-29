@@ -27,16 +27,16 @@ function runHook(input, { host = 'devin', env = {} } = {}) {
   });
 }
 
-test('三份清单版本一致，Devin 清单内联 MCP、根 hooks.json 匹配 exec 并按 DEVIN_PLUGIN_ROOT 定位', () => {
+test('三份清单版本一致，Devin 清单内联 MCP、可选提交门匹配 exec 并按 DEVIN_PLUGIN_ROOT 定位', () => {
   const devin = readJson('.devin-plugin', 'plugin.json');
   assert.equal(devin.version, readJson('.claude-plugin', 'plugin.json').version);
   assert.equal(devin.version, readJson('.codex-plugin', 'plugin.json').version);
   assert.match(readFileSync(path.join(repoRoot, 'mcp', 'privacy-mcp.mjs'), 'utf8'), new RegExp(`version: '${devin.version}'`));
   assert.deepEqual(devin.mcpServers['privacy-guard'].args, ['mcp/privacy-mcp.mjs']);
-  const hooks = readJson('hooks.json');
+  const hooks = readJson('hooks', 'optional', 'devin.json');
   assert.equal(hooks.PreToolUse[0].matcher, '^exec$');
   assert.match(hooks.PreToolUse[0].hooks[0].command, /DEVIN_PLUGIN_ROOT.*--host devin/);
-  assert.match(readJson('hooks', 'hooks.json').hooks.PreToolUse[0].hooks[0].command, /--host claude/);
+  assert.match(readJson('hooks', 'optional', 'claude.json').hooks.PreToolUse[0].hooks[0].command, /--host claude/);
 });
 
 test('Devin exec 的 workdir 指向含 critical 暂存内容的仓库时阻断并输出 decision:block', () => {

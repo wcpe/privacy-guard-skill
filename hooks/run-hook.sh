@@ -3,7 +3,7 @@
 # 这里自己定位 node；找不到 node 或脚本就静默放行（exit 0），护栏只做提醒 / 拦截，绝不因环境缺失打断会话。
 host=""
 if [ "$1" = "--host" ]; then host=$2; shift 2; fi
-# Devin 会按 Claude 兼容同时读取 hooks/hooks.json；Devin 下只认根目录 hooks.json，避免同一护栏跑两遍
+# 用户同时启用 Claude 和 Devin 模板时，Devin 跳过兼容入口，避免同一护栏跑两遍
 if [ "$host" = "claude" ] && [ -n "${DEVIN_PLUGIN_ROOT:-}" ]; then cat >/dev/null 2>&1; exit 0; fi
 if [ "$host" = "antigravity" ] && [ -n "${DEVIN_PLUGIN_ROOT:-}" ]; then cat >/dev/null 2>&1; exit 0; fi
 export AGENT_HOOK_HOST="$host"

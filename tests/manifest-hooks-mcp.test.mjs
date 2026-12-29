@@ -62,26 +62,26 @@ test('Claude / Codex / Devin / Antigravity 四端清单名称与版本一致，�
     assert.equal(manifest.version, root.version);
   }
 
-  assert.equal(claude.hooks, undefined, 'Claude auto-loads hooks/hooks.json; declaring it again duplicates hooks');
   assert.equal(codex.skills, './skills/');
   assert.equal(codex.mcpServers, './.codex-mcp.json');
-  assert.equal(codex.hooks, './hooks/codex.json');
-  assert.equal(devin.hooks, './hooks.json');
-  assert.ok(exists('hooks', 'hooks.json'));
-  assert.ok(exists(codex.hooks));
-  assert.ok(exists(devin.hooks));
+  for (const manifest of [root, claude, codex, devin, antigravity]) {
+    assert.equal(manifest.hooks, undefined, '默认不注册工具钩子');
+  }
+  for (const file of ['hooks.json', 'hooks/hooks.json', 'hooks/codex.json']) {
+    assert.ok(!exists(file), `${file} 不应自动加载`);
+  }
 });
 
-test('三端 hook 的 matcher 与宿主工具名匹配，命令统一走 run-hook.mjs', () => {
-  const claude = hookCommand(path.join('hooks', 'hooks.json'));
-  const codex = hookCommand(path.join('hooks', 'codex.json'));
-  const devin = hookCommand('hooks.json');
+test('三端可选 hook 的 matcher 与宿主工具名匹配，命令统一走 run-hook.mjs', () => {
+  const claude = hookCommand('hooks/optional/claude.json');
+  const codex = hookCommand('hooks/optional/codex.json');
+  const devin = hookCommand('hooks/optional/devin.json');
 
   assert.equal(claude.matcher, 'Bash');
   assert.match(claude.command, /\/hooks\/run-hook\.mjs/);
   assert.match(claude.command, /--host claude guard-commit\.js/);
 
-  assert.equal(codex.matcher, '^exec_command$');
+  assert.equal(codex.matcher, '^Bash$');
   assert.match(codex.command, /\/hooks\/run-hook\.mjs/);
   assert.match(codex.command, /--host codex guard-commit\.js/);
   assert.doesNotMatch(codex.command, /--host claude/);
@@ -98,16 +98,16 @@ test('三端 hook 的 matcher 与宿主工具名匹配，命令统一走 run-hoo
   assert.ok(exists('hooks', 'guard-commit.js'));
 });
 
-test('Codex 提交门使用 PLUGIN_ROOT 并补 Windows 命令；三端都有写入后密钥提示', () => {
-  const codexPre = hookEvent(path.join('hooks', 'codex.json'), 'PreToolUse');
+test('可选 Codex 提交门使用 PLUGIN_ROOT 并补 Windows 命令；三端都有写入后密钥提示', () => {
+  const codexPre = hookEvent('hooks/optional/codex.json', 'PreToolUse');
   assert.match(codexPre.hooks[0].command, /\$\{PLUGIN_ROOT\}/);
   assert.doesNotMatch(codexPre.hooks[0].command, /CLAUDE_PLUGIN_ROOT/);
-  assert.match(codexPre.hooks[0].commandWindows || '', /%PLUGIN_ROOT%\/hooks\/run-hook\.mjs/);
+  assert.match(codexPre.hooks[0].commandWindows || '', /\$\{PLUGIN_ROOT\}\/hooks\/run-hook\.mjs/);
 
   const writeMatcher = /apply_patch\|Edit\|Write\|MultiEdit\|edit\|write\|str_replace_editor\|replace/;
-  const claudePost = hookEvent(path.join('hooks', 'hooks.json'), 'PostToolUse');
-  const codexPost = hookEvent(path.join('hooks', 'codex.json'), 'PostToolUse');
-  const devinPost = hookEvent('hooks.json', 'PostToolUse');
+  const claudePost = hookEvent('hooks/optional/claude.json', 'PostToolUse');
+  const codexPost = hookEvent('hooks/optional/codex.json', 'PostToolUse');
+  const devinPost = hookEvent('hooks/optional/devin.json', 'PostToolUse');
   for (const [label, post] of [['claude', claudePost], ['codex', codexPost], ['devin', devinPost]]) {
     assert.match(post.matcher, writeMatcher, `${label}: PostToolUse matcher`);
     assert.match(post.hooks[0].command, /guard-write-secrets\.js/, `${label}: write guard target`);
