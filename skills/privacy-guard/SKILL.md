@@ -36,7 +36,7 @@ argument-hint: "[worktree|staged|history|range <ref>|all] [项目路径]"
 
 ### 0. 定位引擎（任何 agent 通用，不依赖插件）
 
-`scripts/scan.py` 与本 SKILL.md 同目录树：**本文件所在目录 + `/scripts/scan.py`**。纯技能安装（Codex / opencode / Cursor / Gemini CLI 等拷目录的方式）就用这个路径；插件安装下也一样可用（Claude Code 另可写 `${CLAUDE_PLUGIN_ROOT}/skills/privacy-guard/scripts/scan.py`）。若环境里有 MCP 工具 `privacy_scan`，可直接调用它（**务必传 `path` = 项目根**），等价于跑脚本。
+`scripts/scan.py` 与本 SKILL.md 同目录树：**本文件所在目录 + `/scripts/scan.py`**。纯技能安装（Codex / opencode / Cursor / Gemini CLI 等拷目录的方式）就用这个路径；插件安装下也一样可用（Claude Code 另可写 `${CLAUDE_PLUGIN_ROOT}/skills/privacy-guard/scripts/scan.py`）。请把目标项目的绝对路径传给 `--path`。机器读取结果时加 `--format json`，并同时检查退出码。
 
 ### 意图 → 怎么扫（速查）
 
@@ -72,6 +72,13 @@ python <脚本路径> --mode all --path . --out .tmp/privacy-scan
 - 格式：`--format md|json|both|sarif`；SARIF 可直接上传 GitHub Code Scanning。
 - **大库 / 历史很长**时跑得久属正常（要逐 blob 解内容）；只想快速过一遍可先 `--mode worktree`。
 
+### 手动检查写入与多仓暂存内容
+
+本插件不自动监听命令和文件编辑。只有用户要求时才安装第 5 步的 Git 钩子。
+
+- 从 UTF-8 标准输入传入内容。用 `python scripts/scan_changes.py --input text --file <原路径>` 检查文本，用 `--input patch` 检查补丁新增行，用 `--input event` 检查写入事件 JSON。只输出最多 5 个脱敏的 critical 提示，不写入临时文件，不对外发送输入。
+- 用 `python scripts/scan_changes.py --staged <仓库A> <仓库B>` 分别扫描多个仓库，任一非零退出码都应核实。需要单仓结构化结果时用 `scan.py --path <仓库> --mode staged --format json`。
+
 ### 3. 读报告并核实
 
 - 报告已**分级 + 打码**。对 🔴 critical 项，到「位置」列指出的 `file:line`（或 `[history] path @ commit`）**亲自核对明文**，确认是真密钥还是测试 / 占位（脚本已尽量过滤 `example/test/your_xxx`，但仍可能有漏网误报）。
@@ -91,8 +98,6 @@ python <脚本路径> --mode all --path . --out .tmp/privacy-scan
 
 用户**明确要**「提交前自动拦截」时，才装钩子。用安装脚本（自动识别 `core.hooksPath` / husky、worktree 与子模块；已有别人的 pre-commit 时不覆盖，改写 `pre-commit.privacy-guard` 并告诉你怎么串联）：
 
-默认不注册命令或编辑钩子。仅在显式启用 `hooks/optional/` 中的可选模板后才有以下检查。**写入后**对本轮新增内容做高置信 critical 密钥提示（只报警、不阻断），**提交时**对暂存新增内容跑 `--mode staged`，命中 critical 才阻断。
-
 ```bash
 python <技能目录>/scripts/install_hook.py --path .
 ```
@@ -107,7 +112,7 @@ python <技能目录>/scripts/install_hook.py --path .
 
 ## 项目配置与基线
 
-项目根放 `.privacy-guard.json`（可入库；钩子、MCP、CI 都会读）：
+项目根放 `.privacy-guard.json`（可入库；原生 Git 钩子、命令行与 CI 都会读）：
 
 ```json
 {

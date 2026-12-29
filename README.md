@@ -57,42 +57,51 @@ repos:
 
 GitHub Actions：把 `skills/privacy-guard/assets/ci/github-actions.yml` 拷到 `.github/workflows/privacy-scan.yml`。GitLab CI：把 `skills/privacy-guard/assets/ci/gitlab-ci.yml` 的内容合并进项目根 `.gitlab-ci.yml`。
 
-## 插件增强（Claude Code / Devin / Codex）
+## 升级到 0.7.0
 
-默认不注册 `PreToolUse` 和 `PostToolUse`。只安装插件不会自动拦截提交，也不会在写文件后检测密钥。手工扫描、技能和 MCP 保持可用。
+运行时只用 Python 标准库、Git 和可选的 rg。移除插件级命令钩子、编辑钩子和 Node MCP 服务。升级时请检查宿主中自行添加的旧服务和钩子，已有的原生 Git `pre-commit` 不受影响。
 
-- **可选工具钩子**。需要会话内检查时，可在自己的插件副本中按宿主选择 `hooks/optional/` 下的模板。Claude Code 将 `claude.json` 复制到 `hooks/hooks.json`，Codex 或 Devin 在对应的插件清单中将 `hooks` 设为 `./hooks/optional/codex.json` 或 `./hooks/optional/devin.json`。启用后，钩子会在匹配的命令或编辑时启动 Node，提交门对暂存区 critical 命中执行拦截，写入检查只发脱敏提示。
-- **斜杠命令** `commands/`（仅 Claude Code）：`/privacy-scan`（工作区+历史）、`/privacy-scan-staged`、`/privacy-scan-history`、`/privacy-scan-range <ref>`、`/privacy-install-hook`。
-- **MCP 工具** `mcp/`：`privacy_scan(path, mode, since, fail_on, no_baseline)`——复用 `scan.py` 返回结构化（已打码）findings 与是否通过门槛。
+原 `privacy_scan` 调用改用 `python skills/privacy-guard/scripts/scan.py --path <项目根> --mode worktree --format json`。旧参数 `since`、`fail_on`、`no_baseline` 对应 `--since`、`--fail-on`、`--no-baseline`。扫描区间时使用 `--mode range --since <ref>`。用进程退出码是否为 0 判断是否通过，报告内保留脱敏明细与豁免统计。命令不会推断宿主项目路径，请显式传入目标仓库。
 
-> Node 胶水只在真要扫时才拉起 `python scan.py`：引擎零改动，复用现成的 rg 预筛 + 熵值/Luhn/身份证校验/白名单。
+### 手动检查写入
+
+`scan_changes.py` 通过 UTF-8 标准输入读取内容，避免把待检查的内容写进命令历史和临时文件。单次检查使用内置 critical 文件名和内容规则。内容检查支持行内豁免，敏感文件名按路径去重，行号为 0。每次检查显示最多 5 个脱敏位置。命中返回 2，未命中返回 0，输入解析失败返回 3。不会自动拦截写入。需核对项目配置或基线时请再运行 `scan.py`。
+
+```bash
+git diff --no-color | python skills/privacy-guard/scripts/scan_changes.py --input patch
+python skills/privacy-guard/scripts/scan_changes.py --input event < edit.json
+python skills/privacy-guard/scripts/scan_changes.py --input text --file config.txt < config.txt
+python skills/privacy-guard/scripts/scan_changes.py --staged repo-a repo-b
+```
+
+补丁支持 unified diff 和 apply_patch。事件 JSON 可传 `tool_input` 对象中的 `file_path` 与 `content`、`new_string`、`edits` 或 `patch`。文本行号相对于输入片段，标准 diff 采用新文件行号。多仓暂存检查分别加载各仓配置，返回所有扫描退出码的最大值。
 
 ## 安装
 
-同一套 `skills/`，三种工具都能用。仓库地址：`https://github.com/wcpe/privacy-guard-skill`。
+同一套 `skills/`，多个宿主都能用。仓库地址：`https://github.com/wcpe/privacy-guard-skill`。
 
 ### Claude Code（插件）
 
-本插件经 **wcpe 组织市场**（[wcpe/claude-plugins](https://github.com/wcpe/claude-plugins)）分发，装后默认 **User 作用域**（所有项目可用）：
+本插件经 **wcpe 组织市场**（[wcpe/plugin-marketplaces](https://github.com/wcpe/plugin-marketplaces)）分发，装后默认 **User 作用域**（所有项目可用）：
 
 ```
-/plugin marketplace add wcpe/claude-plugins        # wcpe 组织市场（含 privacy-guard 等）
+/plugin marketplace add wcpe/plugin-marketplaces        # wcpe 组织市场（含 privacy-guard 等）
 /plugin install privacy-guard@wcpe                  # 格式：<插件名>@<市场名>
 /plugin marketplace update wcpe                     # 以后更新到最新
 ```
 
-CLI 等价：`claude plugin marketplace add wcpe/claude-plugins` / `claude plugin install privacy-guard@wcpe`。
+CLI 等价：`claude plugin marketplace add wcpe/plugin-marketplaces` / `claude plugin install privacy-guard@wcpe`。
 
 ### Devin（插件）
 
 在 Devin 的插件设置里从 GitHub 安装 `https://github.com/wcpe/privacy-guard-skill/tree/master`（个人或组织范围均可；只填仓库地址可能停在旧提交），或在 Devin CLI 里 `devin plugins install wcpe/privacy-guard-skill`。装好后对新会话生效：
 
 - 技能以 `/privacy-guard:privacy-guard [worktree|staged|history|all] [项目路径]` 调用；Claude 的 `commands/` 斜杠命令在 Devin 下不加载，用技能参数代替。
-- 清单 `.devin-plugin/plugin.json` 内联声明 MCP `privacy_scan`。Devin 以插件目录为工作目录启动，请在调用时传入 `path`。
+- 使用脚本时给 `--path` 传入目标项目根目录。
 
 ### OpenAI Codex
 
-`.codex-plugin/plugin.json` 声明技能和 MCP（`.codex-mcp.json`，以插件根为工作目录）。如只需技能，可以按目录安装。
+已配置 wcpe 市场时运行 `codex plugin add privacy-guard@wcpe`。也可以直接复制技能目录。
 
 ```
 git clone https://github.com/wcpe/privacy-guard-skill
@@ -100,38 +109,14 @@ cp -r privacy-guard-skill/skills/* ~/.codex/skills/     # 全局：所有项目�
 # 或仅当前项目：拷进 <项目>/.codex/skills/
 ```
 
-本仓库也带 `.codex-plugin/plugin.json`（`skills` 指向 `./skills/`），若你的 Codex 版本支持插件系统，可按其插件流程安装；以目录安装为准。
-
 ### Antigravity（插件）
 
-原生插件清单位于 `.antigravity-plugin/plugin.json`，通过 CLI 一键安装后自动加载 `skills/privacy-guard` 技能（支持 `/privacy-guard`）与 `mcp_config.json`（`privacy_scan` MCP 工具），并同步到 Antigravity App 与 CLI：
+原生插件清单位于 `.antigravity-plugin/plugin.json`，安装后通过 `/privacy-guard` 使用技能。
 
 ```bash
 agy plugin install https://github.com/wcpe/privacy-guard-skill
 agy plugin list
 ```
-
-> **可选的 Antigravity 提交门**。如需在会话中启用，可将以下片段合并进全局 `~/.gemini/config/hooks.json` 或项目 `.agents/hooks.json`。
->
-> ```json
-> {
->   "privacy-guard-commit": {
->     "enabled": true,
->     "PreToolUse": [
->       {
->         "matcher": "run_command",
->         "hooks": [
->           {
->             "type": "command",
->             "command": "node \"$HOME/.gemini/config/plugins/privacy-guard/hooks/run-hook.mjs\" --host antigravity guard-commit.js",
->             "timeout": 30
->           }
->         ]
->       }
->     ]
->   }
-> }
-> ```
 
 ### opencode
 
@@ -152,43 +137,17 @@ cp -r privacy-guard-skill/skills/* ~/.config/opencode/skills/   # 全局
 | Gemini CLI | `~/.gemini/skills/` | `<项目>/.gemini/skills/` |
 | 通用约定 | `~/.agents/skills/` | `<项目>/.agents/skills/` |
 
-拷 `skills/privacy-guard` 整个目录即可；具体目录以各 agent 当前文档为准。纯技能方式下没有会话内提交门与 MCP，用 `install_hook.py` 装 git 钩子补上拦截。
+拷 `skills/privacy-guard` 整个目录即可；具体目录以各 agent 当前文档为准。需要提交时自动拦截，可通过 `install_hook.py` 安装原生 Git 钩子。
 
 > Windows 用 `Copy-Item privacy-guard-skill\skills\* <目标> -Recurse`。技能自带的 `scripts/` 与 `assets/` 随技能目录一起拷贝。
 
 ## 仓库结构
 
-```
-privacy-guard-skill/                 ← 仓库根 = 插件本体（分发经 wcpe 组织市场 wcpe/claude-plugins）
-├── plugin.json                      portable 清单（agent-plugins schema）
-├── .antigravity-plugin/plugin.json  Antigravity 插件清单（技能 + mcp_config.json）
-├── .claude-plugin/plugin.json       Claude Code 插件清单
-├── .codex-plugin/plugin.json        Codex 插件清单（技能 + .codex-mcp.json）
-├── .codex-mcp.json                  Codex 的 MCP 注册
-├── .pre-commit-hooks.yaml           pre-commit 框架 hook 定义
-├── .privacy-guard.json              本仓库自身的扫描配置（规则文档 / 测试夹具豁免）
-├── .devin-plugin/plugin.json        Devin 插件清单（内联 MCP）
-├── .mcp.json                        MCP server 注册（Claude Code）
-├── mcp_config.json                  MCP server 注册（Antigravity，使用 ${PLUGIN_ROOT}）
-├── hooks/                           提交门护栏（Node 胶水 → scan.py）
-│   ├── optional/                    可选工具钩子模板（claude.json、codex.json、devin.json）
-│   ├── run-hook.mjs                 跨宿主启动器：自找 node，Devin 下跳过 Claude 配置
-│   ├── run-hook.sh                  旧版 shell 启动器（保留兼容）
-│   ├── find-python.cjs              hook 与 MCP 共用的 python 查找
-│   ├── guard-commit.js                提交门：critical 阻断 / major 警告 / 配置错误显式提示
-│   └── guard-write-secrets.js         写入后即时 critical 密钥提示（只报警不阻断）
-├── tests/                           hook / MCP 行为测试（node --test）
-├── commands/                        斜杠命令 /privacy-scan* 与 /privacy-install-hook
-├── mcp/privacy-mcp.mjs              MCP：privacy_scan(path, mode)
-└── skills/
-    └── privacy-guard/
-        ├── SKILL.md                 工作流：圈范围 → 扫描 → 核实 → 修复指引 → 可选钩子
-        ├── scripts/scan.py          检测引擎（rg+py，worktree/history/staged/range/all，配置 / 基线 / SARIF）
-        ├── scripts/install_hook.py  git pre-commit 钩子安装器
-        ├── references/patterns.md   5 类规则 · 白名单哲学 · 按类修复 · 历史清除指引
-        ├── assets/pre-commit        可选 git 提交前拦截钩子（自包含）
-        └── assets/ci/               GitHub Actions 扫描模板（SARIF）
-```
+- `plugin.json` 与四个平台的插件清单提供技能元数据。
+- `commands/` 提供 Claude Code 扫描和原生 Git 钩子安装命令。
+- `skills/privacy-guard/` 提供 SKILL.md、Python 扫描脚本、规则说明、Git 钩子及 CI 模板。
+- `.pre-commit-hooks.yaml` 定义 pre-commit 框架入口。
+- `tests/` 为开发回归测试，运行 `node --test tests/*.test.mjs`。
 
 ## 边界与免责
 

@@ -2,15 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync, existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { PYTHON } from './python.mjs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCAN = path.join(repoRoot, 'skills', 'privacy-guard', 'scripts', 'scan.py');
-const { findPython } = createRequire(import.meta.url)('../hooks/find-python.cjs');
-const PYTHON = findPython() || 'python3';
 // 拼接出的假凭证，避免测试源码本身被扫描器命中
 const AWS = 'AKIA' + 'Q3EXAMPLE7ZK4NB2';
 const GLPAT = 'glp' + 'at-' + 'Zx8Kq2Lm9Np4Rs7Tv1Wy';

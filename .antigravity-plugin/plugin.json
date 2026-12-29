@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "privacy-guard",
   "displayName": "Privacy Guard",
-  "version": "0.6.0",
-  "description": "隐私与敏感数据检测：用 rg+Python 引擎扫描工作区与 git 全量历史，按五大类分级脱敏报告并给出修复指引，附只读 MCP 工具 privacy_scan。",
+  "version": "0.7.0",
+  "description": "隐私与敏感数据检测：用 rg+Python 引擎扫描工作区与 git 全量历史，按五大类分级脱敏报告并给出修复指引，支持按需检查写入内容。",
   "suggestedPrompts": [
     "扫描当前项目工作区与 git 历史是否存在硬编码密钥或隐私泄露",
     "检查本次暂存区改动是否有敏感信息泄露风险",
