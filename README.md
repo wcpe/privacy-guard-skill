@@ -50,7 +50,7 @@ python skills/privacy-guard/scripts/scan.py --mode worktree --format sarif --out
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/wcpe/privacy-guard-skill
-    rev: v0.5.0        # 或某个提交 SHA
+    rev: <已发布的提交 SHA>  # 请替换为所选版本的完整提交号
     hooks:
       - id: privacy-guard
 ```
