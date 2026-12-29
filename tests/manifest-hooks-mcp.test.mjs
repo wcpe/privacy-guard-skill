@@ -62,12 +62,12 @@ test('Claude / Codex / Devin / Antigravity 四端清单名称与版本一致，�
     assert.equal(manifest.version, root.version);
   }
 
-  assert.equal(claude.hooks, './hooks/hooks.json');
+  assert.equal(claude.hooks, undefined, 'Claude auto-loads hooks/hooks.json; declaring it again duplicates hooks');
   assert.equal(codex.skills, './skills/');
   assert.equal(codex.mcpServers, './.codex-mcp.json');
   assert.equal(codex.hooks, './hooks/codex.json');
   assert.equal(devin.hooks, './hooks.json');
-  assert.ok(exists(claude.hooks));
+  assert.ok(exists('hooks', 'hooks.json'));
   assert.ok(exists(codex.hooks));
   assert.ok(exists(devin.hooks));
 });
